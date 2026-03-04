@@ -6,8 +6,10 @@ Deep gradient background + geometric Markdown "M" glyph + sparkle accent.
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 import math
 
-SIZE = 1024
-PAD = 100  # padding inside the rounded rect for the glyph area
+CANVAS = 1024
+# Apple's macOS icon grid: artwork is ~824x824 centered in 1024 canvas
+INSET = 100  # transparent margin on each side
+SIZE = CANVAS - INSET * 2  # 824 — the actual icon shape size
 
 
 def lerp(a, b, t):
@@ -157,7 +159,7 @@ def add_subtle_vignette(img):
 
 
 def generate():
-    # 1. Gradient background
+    # 1. Gradient at the icon shape size (824x824)
     img = make_gradient(SIZE)
 
     # 2. Apply rounded rect mask (macOS icon shape)
@@ -177,22 +179,26 @@ def generate():
     # 4. Add inner glow at top
     img = add_inner_glow(img)
 
-    # 5. Draw the Markdown M glyph (centered, slightly above center)
+    # 5. Draw the Markdown M glyph (centered, slightly below center)
     draw = ImageDraw.Draw(img)
-    glyph_cy = SIZE * 0.52  # slightly below center
+    glyph_cy = SIZE * 0.52
     draw_markdown_m(draw, SIZE // 2, glyph_cy, scale=SIZE * 0.55)
 
     # 6. Draw sparkle accents (top-right cluster — the "sanity" motif)
-    draw_sparkle(draw, SIZE * 0.78, SIZE * 0.19, size=38, color=(200, 240, 255))
-    draw_small_sparkle(draw, SIZE * 0.86, SIZE * 0.28, size=18, color=(180, 220, 255))
-    draw_small_sparkle(draw, SIZE * 0.70, SIZE * 0.13, size=14, color=(220, 240, 255))
+    draw_sparkle(draw, SIZE * 0.78, SIZE * 0.19, size=32, color=(200, 240, 255))
+    draw_small_sparkle(draw, SIZE * 0.86, SIZE * 0.28, size=15, color=(180, 220, 255))
+    draw_small_sparkle(draw, SIZE * 0.70, SIZE * 0.13, size=12, color=(220, 240, 255))
 
     # 7. Apply the mask again to clip any overflow
     img.putalpha(mask)
 
-    img.save("/Users/personal/work-projects/markdown-formatter/app-icon.png")
-    print(f"Icon saved: {SIZE}x{SIZE}")
-    return img
+    # 8. Place centered on a full 1024x1024 transparent canvas (Apple icon grid)
+    canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
+    canvas.paste(img, (INSET, INSET), img)
+
+    canvas.save("/Users/personal/work-projects/markdown-formatter/app-icon.png")
+    print(f"Icon saved: {CANVAS}x{CANVAS} (artwork {SIZE}x{SIZE})")
+    return canvas
 
 
 if __name__ == "__main__":
