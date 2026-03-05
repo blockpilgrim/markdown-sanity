@@ -2,7 +2,7 @@
 name = "markdown-sanity"
 version = "0.1.0"
 description = "A lightweight Markdown sanitizer"
-authors = ["you"]
+authors = []
 edition = "2021"
 
 [lib]

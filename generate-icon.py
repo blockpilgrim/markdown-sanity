@@ -5,6 +5,7 @@ Deep gradient background + geometric Markdown "M" glyph + sparkle accent.
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 import math
+import os
 
 CANVAS = 1024
 # Apple's macOS icon grid: artwork is ~824x824 centered in 1024 canvas
@@ -196,7 +197,7 @@ def generate():
     canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
     canvas.paste(img, (INSET, INSET), img)
 
-    canvas.save("/Users/personal/work-projects/markdown-formatter/app-icon.png")
+    canvas.save(os.path.join(os.path.dirname(__file__), "app-icon.png"))
     print(f"Icon saved: {CANVAS}x{CANVAS} (artwork {SIZE}x{SIZE})")
     return canvas
 
