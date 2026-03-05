@@ -10,17 +10,6 @@
     "store:allow-set",
     "store:allow-save",
     "store:allow-load",
-    {
-      "identifier": "http:allow-fetch",
-      "allow": [
-        {
-          "url": "https://openrouter.ai/**"
-        }
-      ]
-    },
-    "http:allow-fetch-cancel",
-    "http:allow-fetch-read-body",
-    "http:allow-fetch-send",
     "core:event:allow-listen",
     "core:event:allow-emit"
   ]

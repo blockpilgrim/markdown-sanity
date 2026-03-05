@@ -1,4 +1,9 @@
+mod sanitizer;
+
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
     tray::TrayIconBuilder,
@@ -7,9 +12,62 @@ use tauri::{
 
 static HYGIENE_ACTIVE: AtomicBool = AtomicBool::new(false);
 
+fn hygiene_loop(running: Arc<AtomicBool>) {
+    let mut clipboard = match arboard::Clipboard::new() {
+        Ok(c) => c,
+        Err(_) => return,
+    };
+
+    let mut last_written: Option<String> = None;
+    let mut last_seen: Option<String> = None;
+
+    while running.load(Ordering::Relaxed) {
+        if let Ok(text) = clipboard.get_text() {
+            if !text.trim().is_empty() {
+                let skip = last_written.as_deref() == Some(&text)
+                    || last_seen.as_deref() == Some(&text);
+
+                if !skip {
+                    last_seen = Some(text.clone());
+                    let cleaned = sanitizer::sanitize(&text);
+                    if cleaned != text {
+                        last_written = Some(cleaned.clone());
+                        last_seen = Some(cleaned.clone());
+                        let _ = clipboard.set_text(cleaned);
+                    }
+                }
+            }
+        }
+
+        thread::sleep(Duration::from_secs(2));
+    }
+}
+
 #[tauri::command]
-fn set_hygiene_active(active: bool) {
+fn set_hygiene_active(active: bool, state: tauri::State<'_, HygieneState>) {
     HYGIENE_ACTIVE.store(active, Ordering::Relaxed);
+
+    if active {
+        // Only spawn if not already running
+        let mut handle = state.thread_handle.lock().unwrap();
+        if handle.is_none() {
+            let flag = state.running.clone();
+            flag.store(true, Ordering::Relaxed);
+            *handle = Some(thread::spawn(move || hygiene_loop(flag)));
+        }
+    } else {
+        // Signal thread to stop
+        state.running.store(false, Ordering::Relaxed);
+        let mut handle = state.thread_handle.lock().unwrap();
+        if let Some(h) = handle.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+struct HygieneState {
+    running: Arc<AtomicBool>,
+    thread_handle: std::sync::Mutex<Option<thread::JoinHandle<()>>>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -17,7 +75,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_store::Builder::default().build())
-        .plugin(tauri_plugin_http::init())
+        .manage(HygieneState {
+            running: Arc::new(AtomicBool::new(false)),
+            thread_handle: std::sync::Mutex::new(None),
+        })
         .invoke_handler(tauri::generate_handler![set_hygiene_active])
         .setup(|app| {
             let show = MenuItemBuilder::with_id("show", "Show Window").build(app)?;
@@ -40,6 +101,7 @@ pub fn run() {
                         if let Some(w) = app.get_webview_window("main") {
                             let _ = w.show();
                             let _ = w.set_focus();
+                            let _ = app.emit("window-shown", ());
                         }
                     }
                     "hygiene" => {
@@ -52,9 +114,11 @@ pub fn run() {
                 })
                 .on_tray_icon_event(|tray, event| {
                     if let tauri::tray::TrayIconEvent::Click { .. } = event {
-                        if let Some(w) = tray.app_handle().get_webview_window("main") {
+                        let app = tray.app_handle();
+                        if let Some(w) = app.get_webview_window("main") {
                             let _ = w.show();
                             let _ = w.set_focus();
+                            let _ = app.emit("window-shown", ());
                         }
                     }
                 })
@@ -68,6 +132,7 @@ pub fn run() {
                     // Hide to tray instead of quitting
                     api.prevent_close();
                     let _ = window.hide();
+                    let _ = window.emit("window-hidden", ());
                 }
                 // Otherwise, default behavior (close/quit)
             }

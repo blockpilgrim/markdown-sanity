@@ -31,13 +31,6 @@ let currentCleanText = "";
 let currentDiffHtml = "";
 let viewMode = "diff";
 
-async function notifyHygieneState(active) {
-  try {
-    const { invoke } = await import("@tauri-apps/api/core");
-    await invoke("set_hygiene_active", { active });
-  } catch {}
-}
-
 // Initialize settings from store
 async function initSettings() {
   autoCopyToggle.checked = await getSetting("autoCopy");
@@ -48,17 +41,26 @@ async function initSettings() {
   const hygieneEnabled = await getSetting("clipboardHygiene");
   hygieneToggle.checked = hygieneEnabled;
   if (hygieneEnabled) {
-    startHygiene();
+    await startHygiene();
     hygieneIndicator.hidden = false;
-    await notifyHygieneState(true);
   }
 
-  // Listen for tray hygiene toggle events from Rust
+  // Listen for events from Rust
   try {
     const { listen } = await import("@tauri-apps/api/event");
     listen("tray-hygiene-toggle", () => {
       hygieneToggle.checked = !hygieneToggle.checked;
       hygieneToggle.dispatchEvent(new Event("change"));
+    });
+    listen("window-hidden", () => {
+      currentDiffHtml = "";
+      outputEl.innerHTML = "";
+    });
+    listen("window-shown", () => {
+      if (inputEl.value.trim() && currentCleanText) {
+        currentDiffHtml = computeDiffHtml(inputEl.value, currentCleanText);
+        renderOutput();
+      }
     });
   } catch {}
 }
@@ -197,14 +199,12 @@ hygieneToggle.addEventListener("change", async () => {
   await setSetting("clipboardHygiene", enabled);
 
   if (enabled) {
-    startHygiene();
+    await startHygiene();
     hygieneIndicator.hidden = false;
   } else {
-    stopHygiene();
+    await stopHygiene();
     hygieneIndicator.hidden = true;
   }
-
-  await notifyHygieneState(enabled);
 });
 
 // Settings modal

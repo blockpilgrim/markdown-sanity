@@ -1,5 +1,3 @@
-import { fetch } from "@tauri-apps/plugin-http";
-
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MODELS = {
   free: "nvidia/nemotron-nano-9b-v2:free",
