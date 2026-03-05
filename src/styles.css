@@ -135,6 +135,11 @@ body {
   color: var(--text);
 }
 
+.icon-btn:active {
+  background: var(--border);
+  transform: scale(0.92);
+}
+
 /* Editor area */
 .editor {
   flex: 1;
@@ -202,6 +207,11 @@ body {
   color: var(--text);
 }
 
+.text-btn:active {
+  background: var(--text-secondary);
+  transform: scale(0.95);
+}
+
 .status + .text-btn {
   margin-left: 0;
 }
@@ -224,8 +234,85 @@ textarea::placeholder {
   opacity: 0.5;
 }
 
-#output {
+/* Output display (replaces textarea) */
+.output-display {
+  flex: 1;
+  padding: 16px;
   background: #18181a;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  overflow-y: auto;
+  user-select: text;
+  -webkit-user-select: text;
+  outline: none;
+}
+
+.output-display:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-secondary);
+  opacity: 0.5;
+}
+
+/* Diff highlighting */
+.diff-remove {
+  background: rgba(255, 69, 58, 0.15);
+  color: var(--red);
+  text-decoration: line-through;
+}
+
+.diff-add {
+  background: rgba(48, 209, 88, 0.15);
+  color: var(--green);
+}
+
+/* View toggle (segmented control) */
+.view-toggle {
+  display: flex;
+  background: var(--surface-raised);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 1px;
+}
+
+.view-toggle-btn {
+  padding: 2px 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-family: var(--font-system);
+  font-weight: 500;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.view-toggle-btn:hover {
+  color: var(--text);
+}
+
+.view-toggle-btn.active {
+  background: var(--border);
+  color: var(--text);
+}
+
+/* Hygiene indicator */
+.hygiene-indicator {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  animation: hygiene-pulse 2s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+@keyframes hygiene-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
 }
 
 .divider {
@@ -248,6 +335,34 @@ textarea::placeholder {
 
 .modal-overlay[hidden] {
   display: none;
+}
+
+@keyframes modal-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modal-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.modal-overlay:not([hidden]) {
+  animation: modal-fade-in 0.15s ease-out;
+}
+
+.modal-overlay:not([hidden]) .modal {
+  animation: modal-scale-in 0.15s ease-out;
 }
 
 .modal {
@@ -274,6 +389,9 @@ textarea::placeholder {
 
 .modal-body {
   padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .modal-footer {
@@ -295,7 +413,8 @@ textarea::placeholder {
   color: var(--text-secondary);
 }
 
-.field input {
+.field input,
+.field select {
   padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -307,8 +426,18 @@ textarea::placeholder {
   transition: border-color 0.15s;
 }
 
-.field input:focus {
+.field input:focus,
+.field select:focus {
   border-color: var(--accent);
+}
+
+.field select {
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2398989d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 32px;
 }
 
 .field-hint {
@@ -332,4 +461,9 @@ textarea::placeholder {
 
 .primary-btn:hover {
   background: var(--accent-hover);
+}
+
+.primary-btn:active {
+  background: #0070e0;
+  transform: scale(0.97);
 }

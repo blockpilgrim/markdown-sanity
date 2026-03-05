@@ -1,7 +1,10 @@
 import { fetch } from "@tauri-apps/plugin-http";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL = "google/gemini-2.5-flash-lite";
+const MODELS = {
+  free: "nvidia/nemotron-nano-9b-v2:free",
+  paid: "google/gemini-2.5-flash-lite",
+};
 
 const SYSTEM_PROMPT = `You are a Markdown formatting assistant. Your ONLY job is to fix formatting issues in the provided text.
 
@@ -13,7 +16,7 @@ Rules:
 - Output ONLY the corrected Markdown — no code fences, no explanations, no commentary
 - Do not wrap your output in a code block`;
 
-export async function aiFormat(text, apiKey) {
+export async function aiFormat(text, apiKey, model = "free") {
   if (!apiKey || !text.trim()) return null;
 
   try {
@@ -24,7 +27,7 @@ export async function aiFormat(text, apiKey) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: MODEL,
+        model: MODELS[model] || MODELS.free,
         temperature: 0,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },

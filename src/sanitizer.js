@@ -17,6 +17,32 @@ function trimTrailingWhitespace(text) {
     .join("\n");
 }
 
+function stripLeadingWhitespace(text) {
+  const lines = text.split("\n");
+  let inCodeFence = false;
+
+  return lines
+    .map((line) => {
+      const trimmed = line.trimStart();
+
+      // Track code fence boundaries
+      if (/^`{3,}|^~{3,}/.test(trimmed)) {
+        inCodeFence = !inCodeFence;
+        return line;
+      }
+      if (inCodeFence) return line;
+
+      // Preserve list item indentation (handled by normalizeListIndentation)
+      if (/^\s*([-*+]|\d+[.)]) /.test(line)) return line;
+
+      // Preserve blockquotes
+      if (/^\s*>/.test(line)) return line;
+
+      return trimmed;
+    })
+    .join("\n");
+}
+
 function normalizeHeadings(text) {
   const lines = text.split("\n");
   const result = [];
@@ -112,16 +138,19 @@ function ensureTrailingNewline(text) {
   return text.endsWith("\n") ? text : text + "\n";
 }
 
-export function sanitize(text) {
+export function sanitize(text, options = {}) {
   if (!text || !text.trim()) return "";
 
   let result = text;
   result = removeArtifacts(result);
   result = trimTrailingWhitespace(result);
+  result = stripLeadingWhitespace(result);
   result = normalizeHeadings(result);
   result = normalizeListIndentation(result);
   result = fixNumberedLists(result);
   result = collapseBlankLines(result);
-  result = ensureTrailingNewline(result);
+  if (options.trailingNewline !== false) {
+    result = ensureTrailingNewline(result);
+  }
   return result;
 }

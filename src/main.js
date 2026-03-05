@@ -1,6 +1,8 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { sanitize } from "./sanitizer.js";
 import { aiFormat } from "./ai-formatter.js";
+import { computeDiffHtml } from "./diff.js";
+import { startHygiene, stopHygiene } from "./clipboard-hygiene.js";
 import { getSetting, setSetting } from "./settings.js";
 
 // DOM elements
@@ -9,10 +11,14 @@ const outputEl = document.getElementById("output");
 const statusEl = document.getElementById("status");
 const autoCopyToggle = document.getElementById("auto-copy-toggle");
 const smartToggle = document.getElementById("smart-toggle");
+const hygieneToggle = document.getElementById("hygiene-toggle");
+const hygieneIndicator = document.getElementById("hygiene-indicator");
+const viewToggle = document.getElementById("view-toggle");
 const settingsBtn = document.getElementById("settings-btn");
 const settingsModal = document.getElementById("settings-modal");
 const modalClose = document.getElementById("modal-close");
 const apiKeyInput = document.getElementById("api-key-input");
+const modelSelect = document.getElementById("model-select");
 const saveSettingsBtn = document.getElementById("save-settings");
 const clearBtn = document.getElementById("clear-btn");
 const copyBtn = document.getElementById("copy-btn");
@@ -20,16 +26,58 @@ const copyBtn = document.getElementById("copy-btn");
 let processing = false;
 let debounceTimer = null;
 
+// Diff/view state
+let currentCleanText = "";
+let currentDiffHtml = "";
+let viewMode = "diff";
+
+async function notifyHygieneState(active) {
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("set_hygiene_active", { active });
+  } catch {}
+}
+
 // Initialize settings from store
 async function initSettings() {
   autoCopyToggle.checked = await getSetting("autoCopy");
   smartToggle.checked = await getSetting("smartInference");
   apiKeyInput.value = await getSetting("openRouterApiKey");
+  modelSelect.value = await getSetting("inferenceModel");
+
+  const hygieneEnabled = await getSetting("clipboardHygiene");
+  hygieneToggle.checked = hygieneEnabled;
+  if (hygieneEnabled) {
+    startHygiene();
+    hygieneIndicator.hidden = false;
+    await notifyHygieneState(true);
+  }
+
+  // Listen for tray hygiene toggle events from Rust
+  try {
+    const { listen } = await import("@tauri-apps/api/event");
+    listen("tray-hygiene-toggle", () => {
+      hygieneToggle.checked = !hygieneToggle.checked;
+      hygieneToggle.dispatchEvent(new Event("change"));
+    });
+  } catch {}
 }
 
 function setStatus(text, type = "") {
   statusEl.textContent = text;
   statusEl.className = "status" + (type ? ` ${type}` : "");
+}
+
+function renderOutput() {
+  if (!currentCleanText) {
+    outputEl.innerHTML = "";
+    return;
+  }
+  if (viewMode === "diff" && currentDiffHtml) {
+    outputEl.innerHTML = currentDiffHtml;
+  } else {
+    outputEl.textContent = currentCleanText;
+  }
 }
 
 async function processText(text) {
@@ -48,13 +96,16 @@ async function processText(text) {
       if (!apiKey) {
         openSettings();
         setStatus("API key required", "error");
-        outputEl.value = result;
+        currentCleanText = result;
+        currentDiffHtml = computeDiffHtml(text, result);
+        renderOutput();
         processing = false;
         return;
       }
 
       setStatus("AI processing...", "processing");
-      const aiResult = await aiFormat(result, apiKey);
+      const model = await getSetting("inferenceModel");
+      const aiResult = await aiFormat(result, apiKey, model);
 
       if (aiResult) {
         // Step 3: Safety net — sanitize AI output too
@@ -67,7 +118,9 @@ async function processText(text) {
       setStatus("Done", "done");
     }
 
-    outputEl.value = result;
+    currentCleanText = result;
+    currentDiffHtml = computeDiffHtml(text, result);
+    renderOutput();
 
     // Auto-copy if enabled
     if (autoCopyToggle.checked && result.trim()) {
@@ -125,6 +178,35 @@ smartToggle.addEventListener("change", async () => {
   }
 });
 
+// View toggle
+viewToggle.addEventListener("click", (e) => {
+  const btn = e.target.closest(".view-toggle-btn");
+  if (!btn) return;
+  const view = btn.dataset.view;
+  if (view === viewMode) return;
+
+  viewMode = view;
+  viewToggle.querySelectorAll(".view-toggle-btn").forEach((b) => b.classList.remove("active"));
+  btn.classList.add("active");
+  renderOutput();
+});
+
+// Clipboard hygiene toggle
+hygieneToggle.addEventListener("change", async () => {
+  const enabled = hygieneToggle.checked;
+  await setSetting("clipboardHygiene", enabled);
+
+  if (enabled) {
+    startHygiene();
+    hygieneIndicator.hidden = false;
+  } else {
+    stopHygiene();
+    hygieneIndicator.hidden = true;
+  }
+
+  await notifyHygieneState(enabled);
+});
+
 // Settings modal
 function openSettings() {
   settingsModal.hidden = false;
@@ -142,22 +224,29 @@ settingsModal.addEventListener("click", (e) => {
 });
 
 saveSettingsBtn.addEventListener("click", async () => {
-  await setSetting("openRouterApiKey", apiKeyInput.value.trim());
+  try {
+    await setSetting("openRouterApiKey", apiKeyInput.value.trim());
+    await setSetting("inferenceModel", modelSelect.value);
+  } catch (e) {
+    console.error("Failed to save settings:", e);
+  }
   closeSettings();
 });
 
 // Clear button
 clearBtn.addEventListener("click", () => {
   inputEl.value = "";
-  outputEl.value = "";
+  currentCleanText = "";
+  currentDiffHtml = "";
+  renderOutput();
   setStatus("");
 });
 
 // Copy button
 copyBtn.addEventListener("click", async () => {
-  if (outputEl.value.trim()) {
+  if (currentCleanText.trim()) {
     try {
-      await writeText(outputEl.value);
+      await writeText(currentCleanText);
       setStatus("Copied!", "done");
       setTimeout(() => setStatus(""), 2000);
     } catch {
@@ -173,5 +262,14 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// Boot
-initSettings();
+// Boot — wait for Tauri IPC bridge before calling any plugin APIs
+if (window.__TAURI_INTERNALS__) {
+  initSettings();
+} else {
+  const check = setInterval(() => {
+    if (window.__TAURI_INTERNALS__) {
+      clearInterval(check);
+      initSettings();
+    }
+  }, 10);
+}

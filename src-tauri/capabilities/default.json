@@ -20,6 +20,8 @@
     },
     "http:allow-fetch-cancel",
     "http:allow-fetch-read-body",
-    "http:allow-fetch-send"
+    "http:allow-fetch-send",
+    "core:event:allow-listen",
+    "core:event:allow-emit"
   ]
 }
